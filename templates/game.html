@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="fr">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Planning Poker - Partie en cours</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+
+<body>
+    <div class="game-container">
+        <header class="game-header">
+            <div class="header-content">
+                <h1>🎴 Planning Poker</h1>
+                <div class="game-info">
+                    <span class="game-id">ID: {{ game_id }}</span>
+                    <span class="player-name">👤 {{ player_pseudo }}</span>
+                </div>
+            </div>
+        </header>
+
+        <!-- Chargement du backlog -->
+        <section id="backlog-upload-section" class="card">
+            <h2>Charger le backlog</h2>
+
+            <div class="upload-options">
+                <div class="upload-option">
+                    <h3>📁 Importer un fichier JSON</h3>
+                    <form id="upload-backlog-form">
+                        <input type="file" id="backlog-file" accept=".json" required>
+                        <button type="submit" class="btn btn-primary">Charger</button>
+                    </form>
+                </div>
+
+                <div class="upload-option">
+                    <h3>✍️ Créer manuellement</h3>
+                    <button id="manual-entry-btn" class="btn btn-secondary">
+                        Ajouter des fonctionnalités
+                    </button>
+                </div>
+            </div>
+
+            <!-- Formulaire manuel -->
+            <div id="manual-entry-form" class="hidden">
+                <h3>Ajouter des fonctionnalités</h3>
+                <div id="features-list">
+                    <div class="feature-input">
+                        <input type="text" placeholder="Nom de la fonctionnalité" class="feature-name" required>
+                        <textarea placeholder="Description (optionnel)" class="feature-description"></textarea>
+                    </div>
+                </div>
+                <button id="add-feature-btn" class="btn btn-small">+ Ajouter</button>
+                <button id="submit-manual-backlog" class="btn btn-primary">Valider le backlog</button>
+            </div>
+        </section>
+
+        <!-- Section de jeu principale -->
+        <main id="game-section" class="hidden">
+            <!-- Progression -->
+            <div class="progress-bar">
+                <div class="progress-info">
+                    <span id="progress-text">0 / 0 validées</span>
+                    <span id="round-text">Tour 1</span>
+                </div>
+                <div class="progress-track">
+                    <div id="progress-fill" class="progress-fill" style="width: 0%"></div>
+                </div>
+            </div>
+
+            <!-- Fonctionnalité actuelle -->
+            <section class="card current-feature">
+                <h2>Fonctionnalité en cours</h2>
+                <div id="feature-display">
+                    <h3 id="feature-name">-</h3>
+                    <p id="feature-description">-</p>
+                </div>
+            </section>
+
+            <!-- Joueurs -->
+            <section class="card players-section">
+                <h2>Joueurs</h2>
+                <div id="players-grid">
+                    <!-- Généré dynamiquement -->
+                </div>
+            </section>
+
+            <!-- Cartes de vote -->
+            <section class="card voting-section">
+                <h2>Choisissez votre carte</h2>
+                <div id="cards-container" class="cards-grid">
+                    <button class="card-btn" data-value="0">0</button>
+                    <button class="card-btn" data-value="1">1</button>
+                    <button class="card-btn" data-value="2">2</button>
+                    <button class="card-btn" data-value="3">3</button>
+                    <button class="card-btn" data-value="5">5</button>
+                    <button class="card-btn" data-value="8">8</button>
+                    <button class="card-btn" data-value="13">13</button>
+                    <button class="card-btn" data-value="20">20</button>
+                    <button class="card-btn" data-value="40">40</button>
+                    <button class="card-btn" data-value="100">100</button>
+                    <button class="card-btn card-special" data-value="-1">☕ Pause</button>
+                </div>
+            </section>
+
+            <!-- Bouton de traitement -->
+            <div class="actions">
+                <button id="process-round-btn" class="btn btn-primary btn-large" disabled>
+                    En attente des autres joueurs...
+                </button>
+            </div>
+        </main>
+
+        <!-- Résultats du tour -->
+        <div id="round-result-modal" class="modal hidden">
+            <div class="modal-content">
+                <h2 id="result-title">Résultat du vote</h2>
+                <div id="result-content">
+                    <!-- Généré dynamiquement -->
+                </div>
+                <button id="close-result-btn" class="btn btn-primary">Continuer</button>
+            </div>
+        </div>
+
+        <!-- Pause café -->
+        <div id="coffee-modal" class="modal hidden">
+            <div class="modal-content">
+                <h2>☕ Pause café !</h2>
+                <p>Tous les joueurs ont voté pour une pause.</p>
+                <p>La partie a été sauvegardée automatiquement.</p>
+                <button id="close-coffee-btn" class="btn btn-primary">Fermer</button>
+            </div>
+        </div>
+
+        <!-- Fin de partie -->
+        <div id="game-over-modal" class="modal hidden">
+            <div class="modal-content">
+                <h2>🎉 Partie terminée !</h2>
+                <div id="game-over-content">
+                    <p>Toutes les fonctionnalités ont été estimées.</p>
+                    <div class="stats">
+                        <div class="stat-item">
+                            <span class="stat-label">Durée:</span>
+                            <span id="game-duration" class="stat-value">-</span>
+                        </div>
+                        <div class="stat-item">
+                            <span class="stat-label">Total estimé:</span>
+                            <span id="total-estimated" class="stat-value">-</span>
+                        </div>
+                        <div class="stat-item">
+                            <span class="stat-label">Consensus:</span>
+                            <span id="consensus-rate" class="stat-value">-</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-actions">
+                    <button id="view-results-btn" class="btn btn-primary">Voir les résultats</button>
+                    <button id="export-results-btn" class="btn btn-secondary">Exporter</button>
+                    <button id="new-game-btn" class="btn btn-tertiary">Nouvelle partie</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Attente pour charger le backlog -->
+        <div id="waiting-modal" class="modal hidden">
+            <div class="modal-content">
+                <h2>⏳ En attente...</h2>
+                <p id="waiting-message">En attente du chargement du backlog...</p>
+                <div class="spinner"></div>
+            </div>
+        </div>
+
+        <!-- Consensus non atteint -->
+        <div id="no-consensus-modal" class="modal hidden">
+            <div class="modal-content">
+                <h2>🤔 Pas de consensus</h2>
+                <div id="consensus-content">
+                    <!-- Généré dynamiquement -->
+                </div>
+                <div class="modal-actions">
+                    <button id="revote-btn" class="btn btn-primary">Revoter</button>
+                    <button id="force-estimate-btn" class="btn btn-secondary">Forcer l'estimation</button>
+                    <button id="skip-feature-btn" class="btn btn-tertiary">Passer cette fonctionnalité</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="{{ url_for('static', filename='js/game.js') }}"></script>
+</body>
+
+</html>

@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Planning Poker - Accueil</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🎴 Planning Poker</h1>
+            <p class="subtitle">Estimez vos fonctionnalités en équipe</p>
+        </header>
+
+        <main>
+            <!-- Section : Créer une nouvelle partie -->
+            <section class="card">
+                <h2>Créer une nouvelle partie</h2>
+                
+                <form id="create-game-form">
+                    <div class="form-group">
+                        <label for="strategy">Mode de jeu :</label>
+                        <select id="strategy" name="strategy" required>
+                            <option value="">-- Choisir une stratégie --</option>
+                        </select>
+                        <small class="help-text" id="strategy-description"></small>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="num-players">Nombre de joueurs :</label>
+                        <input type="number" id="num-players" name="num-players" 
+                               min="2" max="10" value="3" required>
+                    </div>
+
+                    <div id="players-container">
+                        <label>Pseudos des joueurs :</label>
+                        <div id="players-list">
+                            <!-- Généré dynamiquement -->
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary">Créer la partie</button>
+                </form>
+            </section>
+
+            <!-- Section : Rejoindre une partie -->
+            <section class="card">
+                <h2>Rejoindre une partie existante</h2>
+                
+                <form id="join-game-form">
+                    <div class="form-group">
+                        <label for="join-game-id">ID de la partie :</label>
+                        <input type="text" id="join-game-id" name="game-id" 
+                               placeholder="uuid-de-la-partie" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="join-pseudo">Votre pseudo :</label>
+                        <input type="text" id="join-pseudo" name="pseudo" 
+                               placeholder="Alice" required>
+                    </div>
+
+                    <button type="submit" class="btn btn-secondary">Rejoindre</button>
+                </form>
+            </section>
+
+            <!-- Section : Charger une sauvegarde -->
+            <section class="card">
+                <h2>Reprendre une partie sauvegardée</h2>
+                
+                <div id="saves-list">
+                    <p class="loading">Chargement des sauvegardes...</p>
+                </div>
+
+                <button id="refresh-saves" class="btn btn-secondary">
+                    🔄 Rafraîchir
+                </button>
+            </section>
+        </main>
+
+        <footer>
+            <p>Planning Poker - Projet Génie Logiciel</p>
+        </footer>
+    </div>
+
+    <!-- Messages d'erreur/succès -->
+    <div id="toast" class="toast hidden"></div>
+
+    <script src="{{ url_for('static', filename='js/game.js') }}"></script>
+    <script>
+        // Initialisation de la page
+        document.addEventListener('DOMContentLoaded', async () => {
+            await loadStrategies();
+            await loadSaves();
+            setupEventListeners();
+            updatePlayersList();
+        });
+
+        // Charger les stratégies disponibles
+        async function loadStrategies() {
+            try {
+                const response = await fetch('/api/strategies');
+                const data = await response.json();
+                
+                const select = document.getElementById('strategy');
+                data.strategies.forEach(strategy => {
+                    const option = document.createElement('option');
+                    option.value = strategy.name;
+                    option.textContent = strategy.name.replace('_', ' ').toUpperCase();
+                    option.dataset.description = strategy.description;
+                    select.appendChild(option);
+                });
+            } catch (error) {
+                showToast('Erreur lors du chargement des stratégies', 'error');
+            }
+        }
+
+        // Afficher la description de la stratégie
+        document.getElementById('strategy')?.addEventListener('change', (e) => {
+            const selectedOption = e.target.selectedOptions[0];
+            const description = selectedOption?.dataset.description || '';
+            document.getElementById('strategy-description').textContent = description;
+        });
+
+        // Générer les champs de pseudo
+        document.getElementById('num-players')?.addEventListener('input', updatePlayersList);
+
+        function updatePlayersList() {
+            const numPlayers = parseInt(document.getElementById('num-players').value) || 3;
+            const container = document.getElementById('players-list');
+            container.innerHTML = '';
+
+            for (let i = 1; i <= numPlayers; i++) {
+                const input = document.createElement('input');
+                input.type = 'text';
+                input.name = `player-${i}`;
+                input.placeholder = `Joueur ${i}`;
+                input.required = true;
+                input.classList.add('player-input');
+                container.appendChild(input);
+            }
+        }
+
+        // Soumettre la création de partie
+        document.getElementById('create-game-form')?.addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            const strategy = document.getElementById('strategy').value;
+            const playerInputs = document.querySelectorAll('.player-input');
+            const players = Array.from(playerInputs).map(input => input.value.trim());
+
+            // Validation
+            if (!strategy) {
+                showToast('Veuillez choisir un mode de jeu', 'error');
+                return;
+            }
+
+            if (players.some(p => !p)) {
+                showToast('Tous les pseudos doivent être remplis', 'error');
+                return;
+            }
+
+            try {
+                const response = await fetch('/create-game', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ strategy, players })
+                });
+
+                const data = await response.json();
+
+                if (response.ok) {
+                    showToast('Partie créée avec succès !', 'success');
+                    // Rediriger vers la page de chargement du backlog
+                    setTimeout(() => {
+                        window.location.href = `/game/${data.game_id}`;
+                    }, 1000);
+                } else {
+                    showToast(data.error || 'Erreur lors de la création', 'error');
+                }
+            } catch (error) {
+                showToast('Erreur réseau', 'error');
+            }
+        });
+
+        // Rejoindre une partie
+        document.getElementById('join-game-form')?.addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            const gameId = document.getElementById('join-game-id').value.trim();
+            const pseudo = document.getElementById('join-pseudo').value.trim();
+
+            try {
+                const response = await fetch('/join-game', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ game_id: gameId, pseudo })
+                });
+
+                const data = await response.json();
+
+                if (response.ok) {
+                    showToast('Vous avez rejoint la partie !', 'success');
+                    setTimeout(() => {
+                        window.location.href = `/game/${gameId}`;
+                    }, 1000);
+                } else {
+                    showToast(data.error || 'Erreur', 'error');
+                }
+            } catch (error) {
+                showToast('Erreur réseau', 'error');
+            }
+        });
+
+        // Charger les sauvegardes
+        async function loadSaves() {
+            try {
+                const response = await fetch('/api/saves');
+                const data = await response.json();
+                
+                const container = document.getElementById('saves-list');
+                
+                if (data.saves.length === 0) {
+                    container.innerHTML = '<p class="no-saves">Aucune sauvegarde disponible</p>';
+                    return;
+                }
+
+                container.innerHTML = data.saves.map(save => `
+                    <div class="save-item">
+                        <div class="save-info">
+                            <strong>${save.filename}</strong>
+                            <small>${new Date(save.modified).toLocaleString('fr-FR')}</small>
+                        </div>
+                        <button class="btn btn-small" onclick="loadSaveFile('${save.filepath}')">
+                            Charger
+                        </button>
+                    </div>
+                `).join('');
+            } catch (error) {
+                document.getElementById('saves-list').innerHTML = 
+                    '<p class="error">Erreur lors du chargement</p>';
+            }
+        }
+
+        // Charger une sauvegarde spécifique
+        async function loadSaveFile(filepath) {
+            try {
+                const response = await fetch('/api/load-save', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ filepath })
+                });
+
+                const data = await response.json();
+
+                if (response.ok) {
+                    showToast('Partie chargée !', 'success');
+                    setTimeout(() => {
+                        window.location.href = `/game/${data.game_id}`;
+                    }, 1000);
+                } else {
+                    showToast(data.error || 'Erreur', 'error');
+                }
+            } catch (error) {
+                showToast('Erreur réseau', 'error');
+            }
+        }
+
+        // Rafraîchir la liste
+        document.getElementById('refresh-saves')?.addEventListener('click', loadSaves);
+
+        // Fonction toast
+        function showToast(message, type = 'info') {
+            const toast = document.getElementById('toast');
+            toast.textContent = message;
+            toast.className = `toast ${type}`;
+            toast.classList.remove('hidden');
+            
+            setTimeout(() => {
+                toast.classList.add('hidden');
+            }, 3000);
+        }
+    </script>
+</body>
+</html>
